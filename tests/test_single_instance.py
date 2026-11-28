@@ -81,6 +81,7 @@ class TestLockPath(LockDirTestCase):
     def test_falls_back_to_tmp(self):
         with patch.dict('os.environ', {}, clear=False):
             os.environ.pop('XDG_RUNTIME_DIR', None)
+            os.environ.pop('TMPDIR', None)
             self.assertEqual(si._lock_path(), Path('/tmp') / 'usage-monitor-for-claude_test.lock')
 
     def test_carries_config_dir_suffix(self):

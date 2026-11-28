@@ -81,7 +81,14 @@ def load_font(size: int, symbol: bool = False) -> ImageFont.FreeTypeFont | Image
         except OSError:
             continue
 
-    return ImageFont.load_default()
+    try:
+        # Pillow >= 10.1 builds the default font on top of truetype() too.
+        return ImageFont.load_default()
+    except OSError:
+        bitmap_default = getattr(ImageFont, 'load_default_imagefont', None)
+        if bitmap_default is None:
+            raise
+        return bitmap_default()
 
 
 def _level_color(pct: float, fg: tuple) -> tuple:
