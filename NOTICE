@@ -1,0 +1,14 @@
+Usage Monitor for Claude (macOS)
+
+This project is a macOS port of "Usage Monitor for Claude" by Jens Duttke
+(https://github.com/jens-duttke/usage-monitor-for-claude), built on its
+Linux port (https://github.com/jorgealonsodev/usage-monitor-for-claude-linux).
+
+Both are distributed under the MIT License. Their copyright and permission
+notice is reproduced in LICENSE-MIT-upstream and applies to the portions of
+this software derived from them. The macOS port as a whole is distributed
+under the GNU General Public License v3 (see LICENSE).
+
+The bundled DejaVu fonts (usage_monitor_for_claude/fonts) are distributed
+under the Bitstream Vera Fonts license (see
+usage_monitor_for_claude/fonts/LICENSE-DejaVu.txt).

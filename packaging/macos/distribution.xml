@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- productbuild distribution template; build.sh replaces the __TOKENS__. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Usage Monitor for Claude</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <license file="LICENSE.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="__ARCH__"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="11.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default">
+            <line choice="__ID__"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="__ID__" visible="false">
+        <pkg-ref id="__ID__"/>
+    </choice>
+    <pkg-ref id="__ID__" version="__VERSION__" onConclusion="none">component.pkg</pkg-ref>
+</installer-gui-script>

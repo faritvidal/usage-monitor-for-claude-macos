@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs as root after the payload is installed.
+# Starts the app for the user sitting at the screen, so the menu bar icon
+# appears right away.  Never fails the installation.
+APP="/Applications/Usage Monitor for Claude.app"
+
+CONSOLE_USER=$(/usr/bin/stat -f %Su /dev/console 2>/dev/null || true)
+case "$CONSOLE_USER" in
+    ""|root|loginwindow|_mbsetupuser)
+        exit 0
+        ;;
+esac
+
+CONSOLE_UID=$(/usr/bin/id -u "$CONSOLE_USER" 2>/dev/null || true)
+if [ -n "$CONSOLE_UID" ] && [ -d "$APP" ]; then
+    /bin/launchctl asuser "$CONSOLE_UID" /usr/bin/sudo -u "$CONSOLE_USER" /usr/bin/open -g "$APP" 2>/dev/null || true
+fi
+
+exit 0
