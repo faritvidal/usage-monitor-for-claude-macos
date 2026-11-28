@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs as root before the payload is installed.
+# Quits a running copy and removes the previous bundle, so files dropped
+# by a newer version cannot be mixed with leftovers of an older one.
+APP="/Applications/Usage Monitor for Claude.app"
+
+/usr/bin/pkill -f "Usage Monitor for Claude.app/Contents/MacOS/" 2>/dev/null || true
+/bin/sleep 1
+
+if [ -d "$APP" ]; then
+    /bin/rm -rf "$APP"
+fi
+
+exit 0

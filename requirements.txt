@@ -1,0 +1,13 @@
+# Usage Monitor for Claude - macOS runtime dependencies
+#
+# Install for running from source:
+#   python3 -m pip install -r requirements.txt
+#   python3 -m usage_monitor_for_claude
+#
+# The .pkg installer bundles all of these (and Python itself) into the app.
+requests>=2.25
+Pillow>=9.0
+pyobjc-core>=9.0
+pyobjc-framework-Cocoa>=9.0
+pyobjc-framework-WebKit>=9.0
+pyobjc-framework-Quartz>=9.0

@@ -1,0 +1,137 @@
+# Build the macOS .pkg installers, and publish a GitHub release when a
+# version tag is pushed.
+#
+#   git tag v<version> && git push origin v<version>
+#
+# The tag must match __version__ in usage_monitor_for_claude/__init__.py.
+# Pull requests and manual runs build and test only; the .pkg files are
+# kept as workflow artifacts so they can be downloaded and tried.
+#
+# Optional repository secrets enable signing and notarization (without
+# them the packages are unsigned - see the README):
+#   MACOS_CERTIFICATES_P12, MACOS_CERTIFICATES_PASSWORD  Developer ID Application + Installer (.p12)
+#   DEVELOPER_ID_APPLICATION, DEVELOPER_ID_INSTALLER     signing identity names
+#   NOTARY_APPLE_ID, NOTARY_TEAM_ID, NOTARY_PASSWORD     app-specific password for notarytool
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest    # Apple silicon
+            arch: arm64
+          - runner: macos-15-intel  # Intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Secrets cannot appear in step conditions directly.
+      HAS_CERTS: ${{ secrets.MACOS_CERTIFICATES_P12 != '' }}
+      HAS_NOTARY: ${{ secrets.NOTARY_APPLE_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check tag matches __version__
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION="$(sed -n "s/^__version__ = '\([^']*\)'.*/\1/p" usage_monitor_for_claude/__init__.py)"
+          if [ "${GITHUB_REF_NAME}" != "v$VERSION" ]; then
+            echo "ERROR: tag ${GITHUB_REF_NAME} does not match __version__ $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Import signing certificates
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATES_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATES_PASSWORD }}
+        if: env.HAS_CERTS == 'true'
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/certs.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/certs.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+      - name: Store notarization credentials
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        if: env.HAS_NOTARY == 'true'
+        run: |
+          xcrun notarytool store-credentials usage-monitor-notary \
+            --apple-id "$NOTARY_APPLE_ID" --team-id "$NOTARY_TEAM_ID" --password "$NOTARY_PASSWORD"
+          echo "NOTARY_PROFILE=usage-monitor-notary" >> "$GITHUB_ENV"
+
+      - name: Build app and installer
+        env:
+          PYTHON: python
+          DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          DEVELOPER_ID_INSTALLER: ${{ secrets.DEVELOPER_ID_INSTALLER }}
+        run: ./build.sh
+
+      - name: Check installer contents
+        run: |
+          PKG="$(ls dist/*.pkg)"
+          pkgutil --payload-files "$PKG" | grep -q 'Applications/Usage Monitor for Claude.app/Contents/MacOS/Usage Monitor for Claude'
+          pkgutil --check-signature "$PKG" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ matrix.arch }}
+          path: dist/*.pkg
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > notes.md <<EOF
+          macOS port of [Usage Monitor for Claude](https://github.com/jens-duttke/usage-monitor-for-claude) by Jens Duttke.
+
+          ## Install
+
+          | Mac | Asset |
+          |---|---|
+          | Apple silicon (M1 and later) | \`$(basename dist/*-arm64.pkg)\` |
+          | Intel | \`$(basename dist/*-x86_64.pkg)\` |
+
+          Double-click the \`.pkg\` and follow the installer. The app lands in /Applications and starts right away - look for the **C** icon in the menu bar. Requires macOS 11+ and a logged-in [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
+
+          If macOS says the package "cannot be opened" (unsigned build): open **System Settings > Privacy & Security** and click **Open Anyway**.
+
+          See the \`[${GITHUB_REF_NAME#v}]\` entry in [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md).
+          EOF
+          gh release create "${GITHUB_REF_NAME}" dist/*.pkg \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file notes.md
